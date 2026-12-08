@@ -36,6 +36,7 @@ models via OpenRouter (`OPENROUTER_API_KEY` in `.env`, not committed).
 |---|---|---|
 | oracle | – | reward 1.0 |
 | terminus-2 | `openrouter/nvidia/nemotron-3.5-lightning:free` | reward 1.0 (1 trial) |
+| terminus-2 | `openrouter/perplexity/sonar` | reward 1.0 (1 trial, 32 s) |
 | terminus-2 | `openrouter/google/gemma-4-31b-it:free` | not evaluated: upstream `RateLimitError` in 2 attempts, 0 tokens used |
 
 This is a single custom task in the Harbor/Terminal-Bench task format, not a run of the
