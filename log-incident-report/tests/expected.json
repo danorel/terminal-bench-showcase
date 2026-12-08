@@ -1,0 +1,47 @@
+{
+  "truth": {
+    "date": "2026-03-29",
+    "endpoints": [
+      {
+        "endpoint": "/api/orders",
+        "count": 1628,
+        "error_rate": 0.1229,
+        "p95_ms": 317,
+        "peak_hour_utc": 7,
+        "slo_breached": false
+      },
+      {
+        "endpoint": "/api/orders/:id",
+        "count": 1544,
+        "error_rate": 0.1153,
+        "p95_ms": 295,
+        "peak_hour_utc": 14,
+        "slo_breached": true
+      },
+      {
+        "endpoint": "/api/search",
+        "count": 1560,
+        "error_rate": 0.125,
+        "p95_ms": 297,
+        "peak_hour_utc": 10,
+        "slo_breached": null
+      },
+      {
+        "endpoint": "/api/users/:id",
+        "count": 1538,
+        "error_rate": 0.1209,
+        "p95_ms": 298,
+        "peak_hour_utc": 0,
+        "slo_breached": false
+      }
+    ]
+  },
+  "files_sha256": {
+    "logs/web-eu.log": "dca2d60320886a852c93d9c7ddf0e77574d25f26c51826ec38e28159cc542d6c",
+    "logs/web-eu.log.1": "22bf5d14972299fc0487c188fa72563e33de31fcedeec3061365f77bedc15d57",
+    "logs/web-us.log": "beecf9e4685fa74fa935ec05379914514821b0cce88e6352bed16fc53ffb1689",
+    "logs/web-us.log.1.gz": "e9ef49273a0eb5c5271ca6e8e5da3f7a1a8ed414fe970b63f8a7de25bb29aa1c",
+    "ops/RUNBOOK.md": "62d8e88c3f9f69fda84a44953b2a458e53c193c0a628c486909dbc127b420b1c",
+    "ops/slo.json": "ff3013224341be257d5a6bf290e8339de98c1e7332533afa8c6f4024f60153ae"
+  }
+}

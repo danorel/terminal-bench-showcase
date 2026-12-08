@@ -1,7 +1,7 @@
 version = "1.0"
 
 [metadata]
-author_name = "Your Name"
+author_name = "Danyil Orel"
 difficulty = "medium"
 category = "data-processing"
 tags = ["logs", "parsing", "timezones", "dedup", "percentiles"]

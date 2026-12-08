@@ -3,7 +3,9 @@
 Usage:
   python run_local.py solution   golden solution (MUST give reward 1)
   python run_local.py naive      typical first-try agent (should give reward 0)
+  python run_local.py check      both of the above, exit code 1 if either expectation is violated
   python run_local.py inspect    build the data into ./workdir/app and show what the agent sees
+Pick the task with --task (default: log-p95-report; the harder one is log-incident-report).
 Add --keep to leave ./workdir on disk after the run (to look at report.json).
 """
 
@@ -11,41 +13,72 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import importlib.util
 import json
 import os
 import shutil
 import subprocess
 import sys
-from dataclasses import asdict
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
 from pathlib import Path
+from types import ModuleType
 
 ROOT = Path(__file__).parent.resolve()
-TASK = ROOT / "log-p95-report"
 WORKDIR = ROOT / "workdir"
-
-sys.path.insert(0, str(TASK / "environment"))
-import generate_data as g  # noqa: E402
-
-CANDIDATES = {
-    "solution": TASK / "solution" / "solve.sh",
-    "naive": ROOT / "naive_agent.sh",
-}
-VERIFIER = TASK / "tests" / "test_outputs.py"
 OUTPUT_TAIL_CHARS = 1800
-INSPECT_PREVIEW_LINES = 5
+INSPECT_PREVIEW_LINES = 2  # per file
 INSPECT_JUNK_LINES = 6
-VALID_FIELD_COUNT = 6
+V1_VALID_FIELD_COUNT = 6
 
 
-def build_workspace(app: Path) -> Path:
-    """Generate the logs under ``app`` (the Dockerfile step) and freeze expectations next to it.
+@dataclass(frozen=True)
+class Task:
+    """A task folder plus the Docker-free stand-ins for its pieces."""
+
+    dir: Path
+    naive: Path  # a plausible-but-wrong candidate that must score 0
+
+    @property
+    def solution(self) -> Path:
+        return self.dir / "solution" / "solve.sh"
+
+    @property
+    def verifier(self) -> Path:
+        return self.dir / "tests" / "test_outputs.py"
+
+    def load_generator(self) -> ModuleType:
+        path = self.dir / "environment" / "generate_data.py"
+        name = f"{self.dir.name.replace('-', '_')}_generate_data"
+        spec = importlib.util.spec_from_file_location(name, path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module  # dataclasses look their module up here
+        spec.loader.exec_module(module)
+        return module
+
+
+TASKS = {
+    "log-p95-report": Task(ROOT / "log-p95-report", ROOT / "naive_agent.sh"),
+    "log-incident-report": Task(
+        ROOT / "log-incident-report", ROOT / "log-incident-report" / "tools" / "naive_agent.sh"
+    ),
+}
+
+
+def build_workspace(task: Task, g: ModuleType, app: Path) -> Path:
+    """Do the Dockerfile's job under ``app`` and freeze expectations next to it.
 
     Returns the path of the expected.json standing in for ``tests/expected.json``.
     """
     shutil.rmtree(app, ignore_errors=True)
-    truth = g.build(app / "logs")
+    if hasattr(g, "build_app"):  # log-incident-report: builds logs/ and ops/
+        truth, hashes = g.build_app(app), g.file_hashes(app)
+    else:  # log-p95-report: builds logs/ only
+        truth, hashes = g.build(app / "logs"), g.logs_sha256(app / "logs")
     expected = app.parent / "expected.json"
-    expected.write_text(json.dumps({"truth": asdict(truth), "logs_sha256": g.logs_sha256(app / "logs")}))
+    key = getattr(g, "EXPECTED_HASH_KEY", "logs_sha256")
+    expected.write_text(json.dumps({"truth": asdict(truth), key: hashes}))
     return expected
 
 
@@ -59,42 +92,50 @@ def read_all_lines(logs_dir: Path) -> list[tuple[str, str]]:
     return lines
 
 
-def is_malformed(line: str) -> bool:
+def v1_is_malformed(line: str) -> bool:
     fields = line.split()
-    return len(fields) != VALID_FIELD_COUNT or not fields[-1].startswith("req=") or line.endswith("req=zz")
+    return len(fields) != V1_VALID_FIELD_COUNT or not fields[-1].startswith("req=") or line.endswith("req=zz")
 
 
-def inspect(app: Path) -> None:
+def inspect(g: ModuleType, app: Path) -> None:
     logs_dir = app / "logs"
-    print("python:", sys.version.split()[0], "| files in", logs_dir)
-    for path in sorted(logs_dir.iterdir()):
-        print(f"  {path.name:18} {path.stat().st_size:>7} bytes")
+    print("python:", sys.version.split()[0])
+    for directory in (logs_dir, app / "ops"):
+        if directory.exists():
+            print(f"files in {directory}:")
+            for path in sorted(directory.iterdir()):
+                print(f"  {path.name:18} {path.stat().st_size:>7} bytes")
 
     lines = read_all_lines(logs_dir)
-    print(f"\ntotal lines (incl. junk and duplicates): {len(lines)}")
+    print(f"\ntotal log lines (incl. junk and duplicates): {len(lines)}")
 
-    print(f"\n--- {INSPECT_PREVIEW_LINES} lines from the start ---")
-    for name, line in lines[:INSPECT_PREVIEW_LINES]:
-        print(f"[{name}] {line}")
+    print(f"\n--- first {INSPECT_PREVIEW_LINES} lines of each file ---")
+    for name in sorted({n for n, _ in lines}):
+        for line in [text for n, text in lines if n == name][:INSPECT_PREVIEW_LINES]:
+            print(f"[{name}] {line}")
 
+    is_junk: Callable[[str, str], bool] = (
+        (lambda name, line: g.is_junk(name.split(".")[0], line))  # log-incident-report
+        if hasattr(g, "is_junk")
+        else (lambda _name, line: v1_is_malformed(line))  # log-p95-report
+    )
     print("\n--- junk lines (the malformed ones) ---")
-    junk = [(name, line) for name, line in lines if is_malformed(line)]
-    for name, line in junk[:INSPECT_JUNK_LINES]:
+    for name, line in [(n, text) for n, text in lines if is_junk(n, text)][:INSPECT_JUNK_LINES]:
         print(f"[{name}] {line!r}")
 
 
-def run_candidate(who: str, env: dict[str, str]) -> None:
-    subprocess.run(["bash", str(CANDIDATES[who])], env=env, check=True)
+def run_candidate(script: Path, env: dict[str, str]) -> None:
+    subprocess.run(["bash", str(script)], env=env, check=True)
 
 
-def run_verifier(env: dict[str, str]) -> bool:
+def run_verifier(task: Task, env: dict[str, str]) -> bool:
     """Run the verifier; return True on pass (reward 1)."""
     result = subprocess.run(
         [
             sys.executable,
             "-m",
             "pytest",
-            str(VERIFIER),
+            str(task.verifier),
             "-q",
             "--no-header",
             "-p",
@@ -111,11 +152,25 @@ def run_verifier(env: dict[str, str]) -> bool:
     return result.returncode == 0
 
 
+def evaluate(task: Task, g: ModuleType, who: str) -> bool:
+    """Fresh workspace -> candidate runs -> verifier. Returns True when reward is 1."""
+    app = WORKDIR / "app"  # stands in for /app in the container
+    expected = build_workspace(task, g, app)
+    env = {**os.environ, "APP_DIR": str(app), "EXPECTED_JSON": str(expected)}
+    run_candidate(task.solution if who == "solution" else task.naive, env)  # == the agent runs
+    passed = run_verifier(task, env)
+    print(f"[{who}] reward =", int(passed))
+    return passed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("who", nargs="?", default="solution", choices=[*CANDIDATES, "inspect"])
+    parser.add_argument(
+        "who", nargs="?", default="solution", choices=["solution", "naive", "check", "inspect"]
+    )
+    parser.add_argument("--task", default="log-p95-report", choices=TASKS)
     parser.add_argument("--keep", action="store_true", help="keep ./workdir after the run")
     args = parser.parse_args()
 
@@ -125,23 +180,27 @@ def main() -> int:
         print(f"pytest is not installed for {sys.executable}\nFix: uv sync", file=sys.stderr)
         return 1
 
-    app = WORKDIR / "app"  # stands in for /app in the container
-    expected = build_workspace(app)
+    task = TASKS[args.task]
+    g = task.load_generator()
     keep = args.keep or args.who == "inspect"  # inspect exists to be looked at afterwards
     try:
         if args.who == "inspect":
-            inspect(app)
+            expected = build_workspace(task, g, WORKDIR / "app")
+            inspect(g, WORKDIR / "app")
             print("\n--- ground truth (what the verifier expects) ---")
             print(json.dumps(json.loads(expected.read_text())["truth"], indent=2))
             return 0
-
-        env = {**os.environ, "APP_DIR": str(app), "EXPECTED_JSON": str(expected)}
-        run_candidate(args.who, env)  # == the agent runs
-        passed = run_verifier(env)
-        print(f"[{args.who}] reward =", int(passed))
+        if args.who == "check":
+            solution_ok = evaluate(task, g, "solution")
+            naive_ok = evaluate(task, g, "naive")
+            healthy = solution_ok and not naive_ok
+            print(f"\n[{args.task}] golden solution passes: {solution_ok}; naive passes: {naive_ok}")
+            print("OK" if healthy else "BROKEN: the golden solution must score 1 and the naive one 0")
+            return 0 if healthy else 1
+        passed = evaluate(task, g, args.who)
         if args.keep:
-            print("\nkept:", app / "report.json")
-        return 0
+            print("\nkept:", WORKDIR / "app" / "report.json")
+        return 0 if passed or args.who == "naive" else 1
     finally:
         if not keep:
             shutil.rmtree(WORKDIR, ignore_errors=True)
