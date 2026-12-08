@@ -1,0 +1,36 @@
+{
+  "truth": {
+    "date": "2026-03-14",
+    "endpoints": [
+      {
+        "endpoint": "/api/orders",
+        "count": 308,
+        "error_rate": 0.1753,
+        "p95_ms": 303
+      },
+      {
+        "endpoint": "/api/orders/:id",
+        "count": 279,
+        "error_rate": 0.1577,
+        "p95_ms": 323
+      },
+      {
+        "endpoint": "/api/search",
+        "count": 295,
+        "error_rate": 0.1593,
+        "p95_ms": 305
+      },
+      {
+        "endpoint": "/api/users/:id",
+        "count": 333,
+        "error_rate": 0.1532,
+        "p95_ms": 375
+      }
+    ]
+  },
+  "logs_sha256": {
+    "access.log": "9729d4949d3d1eb6185745811bf43737b0ec50458852090b4754cb951ca1c1f0",
+    "access.log.1": "562bb5826653cf4e61b526d19d24247aefe635be06f30dd484a899cb8a84a79a",
+    "access.log.2.gz": "4b3ddbfa85a76f3157baf49ceb4a4eca55ff89cfe54790d861c42de10c079ea2"
+  }
+}

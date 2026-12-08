@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+workdir/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.env
+jobs/
