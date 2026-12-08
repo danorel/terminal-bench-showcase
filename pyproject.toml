@@ -21,4 +21,4 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["run_local.py", "log-p95-report", "naive_agent.py"]
+files = ["run_local.py", "collect_results.py", "log-p95-report", "naive_agent.py"]
