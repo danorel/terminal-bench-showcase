@@ -26,3 +26,17 @@ for 2026-03-14 UTC. The agent-facing statement is in `log-p95-report/instruction
 Task files stay self-contained (no shared package): the Dockerfile copies only `generate_data.py`,
 and the verifier runs from `/tests`. `solve.py` intentionally duplicates `normalise`/p95 so the
 solution is independent of the ground-truth code.
+
+## Harbor runs
+
+Run with Harbor 0.28.0 (`uvx --from harbor harbor run -p log-p95-report ...`), one trial each,
+models via OpenRouter (`OPENROUTER_API_KEY` in `.env`, not committed).
+
+| Agent | Model | Result |
+|---|---|---|
+| oracle | – | reward 1.0 |
+| terminus-2 | `openrouter/nvidia/nemotron-3.5-lightning:free` | reward 1.0 (1 trial) |
+| terminus-2 | `openrouter/google/gemma-4-31b-it:free` | not evaluated: upstream `RateLimitError` in 2 attempts, 0 tokens used |
+
+This is a single custom task in the Harbor/Terminal-Bench task format, not a run of the
+Terminal-Bench benchmark, and one trial per model is not a statistically meaningful comparison.
